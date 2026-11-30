@@ -392,6 +392,15 @@ export async function upsertItem(store, user, id, doc, requestedWs, merge) {
   return { ...data.items[id], id, workspace: ws };
 }
 
+export async function deleteItems(store, user, ids, requestedWs) {
+  const ws = workspaceFor(user, requestedWs);
+  const data = await readWs(store, ws);
+  let n = 0;
+  for (const id of ids) if (data.items[id]) { delete data.items[id]; n++; }
+  if (n) await store.setJSON(`ws/${ws}`, data);
+  return n;
+}
+
 export async function deleteItem(store, user, id, requestedWs) {
   const ws = workspaceFor(user, requestedWs);
   const data = await readWs(store, ws);

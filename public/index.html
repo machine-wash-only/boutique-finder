@@ -323,10 +323,12 @@ table.atable{border-collapse:collapse;width:100%;font-size:14px;min-width:760px}
       <div class="tools">
         <select id="brandFilter" aria-label="Filter by brand"><option value="">All brands</option></select>
         <button class="chipbtn" id="prefresh" type="button">Refresh</button>
+        <button class="chipbtn" id="pclear" type="button">Start over</button>
         <button class="chipbtn" id="pcsv" type="button">Export CSV</button>
       </div>
     </div>
     <div class="status" id="pstatus"></div>
+    <div id="clearBox"></div>
     <div class="funnel" id="funnel"></div>
     <div id="dueBox"></div>
     <details class="add" id="addBox">
@@ -531,6 +533,7 @@ function renderCodes(){
       <td class="num">${st(c.workspace).total}</td>
       <td>${esc(fmtDay(c.lastUsed))}</td>
       <td><div class="rowacts">
+        <button class="chipbtn" type="button" data-act="invite">Invite</button>
         <button class="chipbtn" type="button" data-act="copy">Copy</button>
         <button class="chipbtn" type="button" data-act="toggle">${c.active?"Turn off":"Turn on"}</button>
         ${c.active?"":`<button class="chipbtn danger" type="button" data-act="delete">Delete</button>`}
@@ -560,6 +563,19 @@ Access code: ${entry.code}
 
 You'll stay signed in on that device. You get ${codesData?.limits?.search ?? 25} store searches a day, and your store pipeline is private to your brand. Let me know what works and what doesn't.`;
 }
+function showInvite(entry, heading){
+  const msg = inviteText(entry);
+  $("#newCodeBox").innerHTML = `<div class="issued">
+      <span class="label" style="color:inherit">${esc(heading)} for ${esc(entry.brand)}${entry.note?` · ${esc(entry.note)}`:""}</span>
+      <div class="big">${esc(entry.code)}</div>
+      ${entry.active===false?`<p style="margin:0;font-size:14px">This code is turned off. Turn it on before sending, or the founder won't be able to sign in.</p>`:""}
+      <div class="row"><button class="chipbtn" type="button" id="cpCode">Copy code</button><button class="chipbtn" type="button" id="cpMsg">Copy invite message</button><button class="chipbtn" type="button" id="cpClose">Done</button></div>
+      <pre>${esc(msg)}</pre></div>`;
+  $("#cpCode").onclick = ev => { copyText(entry.code, null); ev.currentTarget.textContent="Copied"; };
+  $("#cpMsg").onclick = ev => { copyText(msg, null); ev.currentTarget.textContent="Copied"; };
+  $("#cpClose").onclick = () => { $("#newCodeBox").innerHTML=""; };
+  $("#newCodeBox").scrollIntoView({block:"nearest", behavior:"smooth"});
+}
 $("#codeForm").addEventListener("submit", async e=>{
   e.preventDefault();
   const brand=$("#cBrand").value.trim(); if(!brand) return;
@@ -569,15 +585,7 @@ $("#codeForm").addEventListener("submit", async e=>{
     const {entry, shared} = await r.json();
     $("#cBrand").value=""; $("#cNote").value=""; astatus("");
     await loadCodes();
-    const msg = inviteText(entry);
-    $("#newCodeBox").innerHTML = `<div class="issued">
-      <span class="label" style="color:inherit">New code for ${esc(entry.brand)}${shared?" · shares a pipeline with this brand's other codes":""}</span>
-      <div class="big">${esc(entry.code)}</div>
-      <div class="row"><button class="chipbtn" type="button" id="cpCode">Copy</button><button class="chipbtn" type="button" id="cpMsg">Copy invite message</button><button class="chipbtn" type="button" id="cpClose">Done</button></div>
-      <pre>${esc(msg)}</pre></div>`;
-    $("#cpCode").onclick = ev => copyText(entry.code, ev.currentTarget);
-    $("#cpMsg").onclick = ev => { copyText(msg, null); ev.currentTarget.textContent="Copied"; };
-    $("#cpClose").onclick = () => { $("#newCodeBox").innerHTML=""; };
+    showInvite(entry, shared ? "New code · shares a pipeline with this brand's other codes" : "New code");
   }catch(err){ if(err.code!=="bad_code") astatus(err.message, true); }
 });
 $("#arefresh").addEventListener("click", ()=>{ astatus(""); loadCodes(); });
@@ -586,6 +594,7 @@ $("#alist").addEventListener("click", async e=>{
   const tr=b.closest("tr"); const id=tr?.dataset.id; const c=codesData?.codes.find(x=>x.id===id); if(!c) return;
   const act=b.dataset.act;
   if(act==="copy") return copyText(c.code, b);
+  if(act==="invite") return showInvite(c, "Invite");
   if(act==="delete" && !b.dataset.armed){
     b.dataset.armed="1"; b.textContent="Confirm delete";
     setTimeout(()=>{ if(b.isConnected){ delete b.dataset.armed; b.textContent="Delete"; } },3500);
@@ -899,6 +908,38 @@ function renderChrome(){
 $("#funnel").addEventListener("click",e=>{ const b=e.target.closest("[data-stage]"); if(!b) return; stageFilter = stageFilter===b.dataset.stage ? "" : b.dataset.stage; renderPipe(true); });
 $("#brandFilter").addEventListener("change",e=>{ brandFilter=e.target.value; renderPipe(true); });
 $("#prefresh").addEventListener("click",()=>{ pstatus("Refreshed."); loadPipe(); });
+
+/* Start over: delete every store currently shown in the pipeline, after an in-page confirmation. */
+$("#pclear").addEventListener("click", ()=>{
+  const box=$("#clearBox");
+  const items = filtered();
+  if(!items.length){ box.innerHTML=""; pstatus("The pipeline is already empty."); return; }
+  const spaces = [...new Set(items.map(p=>p.workspace||""))];
+  if(me?.role==="admin" && spaces.length>1){
+    box.innerHTML=""; pstatus("This pipeline holds several brands. Pick one in the brand menu first, then press Start over.", true); return;
+  }
+  const who = brandFilter || items[0]?.brand || "your";
+  box.innerHTML = `<div class="due" style="background:var(--paper);color:var(--ink)">
+    <h3>Clear ${items.length} ${items.length===1?"store":"stores"} from ${esc(who)}${who==="your"?"":"'s"} pipeline?</h3>
+    <p style="margin:0">This deletes the stores, their stages, follow-up dates and notes, and can't be undone. Export a CSV first if you want a copy.</p>
+    <div class="actions" style="border:0;padding:0">
+      <button class="act" type="button" id="clrCsv">Export CSV first</button>
+      <button class="act danger" type="button" id="clrYes">Clear ${items.length} ${items.length===1?"store":"stores"}</button>
+      <button class="act" type="button" id="clrNo">Cancel</button>
+    </div></div>`;
+  $("#clrCsv").onclick = ()=> $("#pcsv").click();
+  $("#clrNo").onclick = ()=>{ box.innerHTML=""; };
+  $("#clrYes").onclick = async ev=>{
+    ev.currentTarget.disabled=true; ev.currentTarget.textContent="Clearing…";
+    try{
+      const ids = items.map(p=>p.id);
+      await api(`/api/pipeline-clear?ws=${encodeURIComponent(spaces[0]||"")}`,{method:"POST", body:JSON.stringify({ids})});
+      ids.forEach(id=>pipe.delete(id));
+      box.innerHTML=""; stageFilter=""; pstatus(`Cleared ${ids.length} ${ids.length===1?"store":"stores"}. The pipeline is ready for a fresh start.`);
+      renderPipe(true); render();
+    }catch(err){ box.innerHTML=""; if(err.code!=="bad_code") pstatus(err.message, true); }
+  };
+});
 $("#dueBox").addEventListener("click",e=>{ const b=e.target.closest("[data-goto]"); if(b) gotoPipe(b.dataset.goto); });
 $("#plist").addEventListener("focusout",()=>{ setTimeout(()=>{ if(pendingPipeRender && !$("#plist").contains(document.activeElement)) renderPipe(); },0); });
 

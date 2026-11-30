@@ -1,7 +1,7 @@
 // Sign-in check, the shared wholesale pipeline, and the admin "Manage access" page.
 import { getStore } from "@netlify/blobs";
 import {
-  authenticate, limits, getUsage, listPipeline, upsertItem, deleteItem, json, day, parseCodes,
+  authenticate, limits, getUsage, listPipeline, upsertItem, deleteItem, deleteItems, json, day, parseCodes,
   readCodes, createCode, updateCode, deleteCode, touchCode,
 } from "../lib/core.js";
 
@@ -23,6 +23,22 @@ export default async (req) => {
   if (url.pathname.startsWith("/api/admin/")) return admin(req, url, user, access);
 
   const store = getStore({ name: "pipeline", consistency: "strong" });
+
+  // POST /api/pipeline-clear?ws=<workspace>  {ids:[...]} -> remove those stores in one write
+  if (url.pathname === "/api/pipeline-clear") {
+    if (req.method !== "POST") return json({ message: "Use POST." }, 405);
+    const body = await req.json().catch(() => null);
+    const ids = (Array.isArray(body?.ids) ? body.ids : []).filter(x => typeof x === "string" && /^[\w.-]{1,190}$/.test(x)).slice(0, 2000);
+    if (user.role === "admin" && !url.searchParams.get("ws")) return json({ message: "Pick a brand to clear." }, 400);
+    try {
+      const removed = await deleteItems(store, user, ids, url.searchParams.get("ws") || "");
+      return json({ removed });
+    } catch (e) {
+      console.log("clear error", e);
+      return json({ message: "Couldn't clear the pipeline. Try again." }, 500);
+    }
+  }
+
   const id = decodeURIComponent(url.pathname.replace(/^\/api\/pipeline\/?/, ""));
   const ws = url.searchParams.get("ws") || "";
 
@@ -106,4 +122,4 @@ async function admin(req, url, user, access) {
   }
 }
 
-export const config = { path: ["/api/login", "/api/pipeline", "/api/pipeline/*", "/api/admin/codes", "/api/admin/codes/*"] };
+export const config = { path: ["/api/login", "/api/pipeline", "/api/pipeline-clear", "/api/pipeline/*", "/api/admin/codes", "/api/admin/codes/*"] };
