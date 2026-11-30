@@ -275,9 +275,9 @@ table.atable{border-collapse:collapse;width:100%;font-size:14px;min-width:760px}
           <button type="button" data-mode="neighbors" aria-pressed="false">Shelf neighbors<small>Who stocks these brands</small></button>
         </div>
       </div>
-      <div class="field"><label for="brand">Brand</label><input id="brand" value="Chakiboo"></div>
+      <div class="field"><label for="brand">Brand</label><input id="brand" placeholder="Your brand name"></div>
       <div class="field"><label for="product">What you make</label>
-        <textarea id="product">Durable toddler boys' pants with reinforced knees, built for crawling and climbing</textarea></div>
+        <textarea id="product" placeholder="e.g. Durable toddler pants with reinforced knees"></textarea></div>
       <div class="row2">
         <div class="field"><label for="price">Retail price</label>
           <select id="price">
@@ -290,15 +290,15 @@ table.atable{border-collapse:collapse;width:100%;font-size:14px;min-width:760px}
           <select id="count"><option>6</option><option selected>10</option><option>15</option></select></div>
       </div>
       <div class="field"><label for="regions">Regions or cities</label>
-        <input id="regions" value="New York City, Brooklyn, Hudson Valley, Westchester">
+        <input id="regions" placeholder="e.g. Brooklyn, Hudson Valley, Westchester">
         <small>Comma-separated. Neighborhoods work too.</small></div>
       <div class="field"><label for="neighbors">Shelf neighbors</label>
-        <input id="neighbors" value="Patagonia Baby, Mini Rodini, Tea Collection, Polarn O. Pyret">
+        <input id="neighbors" placeholder="e.g. Mini Rodini, Tea Collection">
         <small id="nbHint">Brands you'd like to hang next to. Matches are highlighted on every result.</small></div>
       <div class="field"><label for="keywords">Store vibe / keywords</label>
-        <input id="keywords" value="specialty kids boutique, outdoorsy, durable, gender-neutral, independent"></div>
+        <input id="keywords" placeholder="e.g. independent, outdoorsy, gender-neutral"></div>
       <div class="field"><label for="avoid">Skip</label>
-        <input id="avoid" value="Department stores, big-box, chains"></div>
+        <input id="avoid" placeholder="e.g. department stores, chains"></div>
       <button class="go" id="go" type="submit"><span id="goLbl">Find boutiques</span><span aria-hidden="true">→</span></button>
       <p class="fine">Searches the live web and checks each store before listing it. A search takes about one to two minutes and uses one of today's searches.</p>
     </form>
@@ -306,11 +306,11 @@ table.atable{border-collapse:collapse;width:100%;font-size:14px;min-width:760px}
     <section class="ledger" aria-live="polite">
       <div class="ledger-head">
         <h2 id="lh">Ranked by fit</h2>
-        <div class="tools"><button class="chipbtn" id="csv" type="button">Export CSV</button></div>
+        <div class="tools"><button class="chipbtn" id="reset" type="button">Start over</button><button class="chipbtn" id="csv" type="button">Export CSV</button></div>
       </div>
       <div class="status" id="status"></div>
       <div id="progress"></div>
-      <div class="banner" id="sampleBanner"><b>SAMPLE</b><span>These three stores are made up, to show the layout. Press <strong>Find boutiques</strong> to run a real search, then add stores to your pipeline.</span></div>
+      <div class="banner" id="sampleBanner" hidden><b>SAMPLE</b><span>These stores are made up, to show the layout.</span></div>
       <div id="matrix"></div>
       <div id="list" class="stack"></div>
     </section>
@@ -334,7 +334,7 @@ table.atable{border-collapse:collapse;width:100%;font-size:14px;min-width:760px}
       <form id="addForm" autocomplete="off">
         <div class="field"><label for="aName">Store name</label><input id="aName" required></div>
         <div class="field"><label for="aCity">Neighborhood / city</label><input id="aCity" placeholder="Cobble Hill, Brooklyn"></div>
-        <div class="field"><label for="aBrand">For brand</label><input id="aBrand" value="Chakiboo"></div>
+        <div class="field"><label for="aBrand">For brand</label><input id="aBrand" placeholder="Your brand name"></div>
         <div class="field"><label for="aStage">Stage</label><select id="aStage"></select></div>
         <button class="act primary" type="submit">Add</button>
       </form>
@@ -461,7 +461,8 @@ const SAMPLE = [
    fit_reasons:["Right customer, but leans dressier than this brand"],
    pitch_angle:"Position as the everyday pant that survives the playground before the dressy outfit.",confidence:"check",sample:true}
 ];
-let stores = SAMPLE.slice();
+let stores = [];
+let searched = false;
 let mode = "fit";
 let lastNeighbors = splitList($("#neighbors").value);
 let pipe = new Map();
@@ -625,7 +626,9 @@ function render(){
   const list=$("#list");
   $("#sampleBanner").hidden = !stores.some(s=>s.sample);
   renderMatrix();
-  if(!stores.length){ list.innerHTML = '<div class="empty"><strong>No stores matched.</strong>Try wider regions, fewer keywords, or better-known shelf neighbors.</div>'; return; }
+  if(!stores.length){ list.innerHTML = searched
+    ? '<div class="empty"><strong>No stores matched.</strong>Try wider regions, fewer keywords, or better-known shelf neighbors.</div>'
+    : '<div class="empty"><strong>Start with your brief.</strong>Fill in what you make, where you want to be stocked and the brands you’d like to sit next to, then press Find boutiques. Results are ranked by fit, with sources for each store.</div>'; return; }
   const brand = $("#brand").value;
   list.innerHTML = stores.map((s,i)=>{
     const sc = Math.max(0,Math.min(100,Number(s.fit_score)||0));
@@ -686,6 +689,7 @@ async function search(ev){
   ev.preventDefault();
   if(searchCtl){ searchCtl.abort(); return; }
   const nbs = splitList($("#neighbors").value);
+  if(!$("#product").value.trim() || !$("#regions").value.trim()){ status("Add what you make and at least one region, then search.", true); (!$("#product").value.trim() ? $("#product") : $("#regions")).focus(); return; }
   if(mode==="neighbors" && !nbs.length){ status("Add at least one shelf-neighbor brand to search by neighbors.", true); $("#neighbors").focus(); return; }
   const btn=$("#go");
   searchCtl = new AbortController();
@@ -710,7 +714,7 @@ async function search(ev){
       status(stop==="pause_turn" ? "The search ran long and stopped early. Try fewer results or fewer regions." : (err || "The results came back in a format the page couldn't read. Run the search again."), true);
       return;
     }
-    lastNeighbors = nbs;
+    lastNeighbors = nbs; searched = true;
     stores = arr.filter(s=>s && s.name).map(s=>({...s,
       brands_carried: Array.isArray(s.brands_carried)?s.brands_carried.filter(Boolean):[],
       neighbor_matches: Array.isArray(s.neighbor_matches)?s.neighbor_matches.filter(m=>m&&m.brand):[],
@@ -720,7 +724,7 @@ async function search(ev){
     stores.sort((a,b)=> mode==="neighbors"
       ? (nbScore(b)-nbScore(a)) || ((Number(b.fit_score)||0)-(Number(a.fit_score)||0))
       : (Number(b.fit_score)||0)-(Number(a.fit_score)||0));
-    $("#lh").textContent = stores.length ? (mode==="neighbors" ? `${stores.length} stores stocking your shelf neighbors` : `${stores.length} boutiques for ${$("#brand").value}`) : (mode==="neighbors"?"Ranked by shelf match":"Ranked by fit");
+    $("#lh").textContent = stores.length ? (mode==="neighbors" ? `${stores.length} ${stores.length===1?"store":"stores"} stocking your shelf neighbors` : `${stores.length} ${stores.length===1?"boutique":"boutiques"} for ${$("#brand").value || "your brand"}`) : (mode==="neighbors"?"Ranked by shelf match":"Ranked by fit");
     status(stores.length ? `Done after ${queries.length} web lookups. Stores marked Verify couldn't be fully confirmed online.` : "");
     render();
   }catch(e){
@@ -987,6 +991,24 @@ $("#pcsv").addEventListener("click", ()=>{
 });
 
 $("#f").addEventListener("submit", search);
+
+/* Start over: clear the brief, the results and any drafts. The pipeline is untouched. */
+$("#reset").addEventListener("click", ()=>{
+  if(searchCtl){ searchCtl.abort(); }
+  ["brand","product","regions","neighbors","keywords","avoid"].forEach(id=>{ $("#"+id).value=""; });
+  $("#price").selectedIndex = 1; $("#count").value = "10";
+  mode = "fit";
+  $("#mode").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed", x.dataset.mode==="fit"));
+  $("#goLbl").textContent = "Find boutiques";
+  $("#nbHint").textContent = "Brands you'd like to hang next to. Matches are highlighted on every result.";
+  stores = []; lastNeighbors = []; searched = false;
+  $("#lh").textContent = "Ranked by fit";
+  $("#progress").innerHTML = "";
+  status("Cleared. Your pipeline is unchanged.");
+  render();
+  window.scrollTo({top:0, behavior:"smooth"});
+  $("#brand").focus({preventScroll:true});
+});
 $("#brand").addEventListener("change", ()=>{ $("#aBrand").value=$("#brand").value; render(); });
 document.addEventListener("visibilitychange", ()=>{ if(!document.hidden && me && !$("#view-pipe").hidden) loadPipe(); });
 
